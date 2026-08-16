@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+data/appointments.json
+data/consent.json
+data/sessions.json
+data/patients.json
+ngrok.log

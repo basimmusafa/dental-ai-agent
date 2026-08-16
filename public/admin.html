@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dental Clinic — Appointments</title>
+<style>
+  body { font-family: system-ui, -apple-system, Segoe UI, sans-serif; background: #f2f5f7; margin: 0; padding: 32px; }
+  h1 { font-size: 20px; margin: 32px 0 4px; }
+  h1:first-of-type { margin-top: 0; }
+  p.sub { color: #666; font-size: 13px; margin: 0 0 20px; }
+  table { width: 100%; border-collapse: collapse; background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
+  th, td { text-align: left; padding: 10px 14px; font-size: 14px; border-bottom: 1px solid #eee; }
+  th { background: #1f6f5c; color: white; font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  .status { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .status.booked { background: #e3f5ee; color: #1f6f5c; }
+  .status.cancelled { background: #fce8e8; color: #b23b3b; text-decoration: line-through; }
+  .empty { padding: 40px; text-align: center; color: #888; background: white; border-radius: 12px; }
+</style>
+</head>
+<body>
+  <h1>Appointments</h1>
+  <p class="sub">Auto-refreshes every 10 seconds.</p>
+  <div id="appointments">Loading...</div>
+
+  <h1>Patients</h1>
+  <p class="sub">Everyone who has contacted the clinic, across all channels.</p>
+  <div id="patients">Loading...</div>
+
+  <script>
+    async function loadAppointments() {
+      const res = await fetch("/api/appointments");
+      const appointments = await res.json();
+      const content = document.getElementById("appointments");
+      if (appointments.length === 0) {
+        content.innerHTML = '<div class="empty">No appointments yet.</div>';
+        return;
+      }
+      const rows = appointments.map(a => `
+        <tr>
+          <td>${a.date}</td>
+          <td>${a.time}</td>
+          <td>${a.patientName}</td>
+          <td>${a.phone}</td>
+          <td>${a.reason}</td>
+          <td><span class="status ${a.status}">${a.status}</span></td>
+        </tr>
+      `).join("");
+      content.innerHTML = `
+        <table>
+          <thead><tr><th>Date</th><th>Time</th><th>Patient</th><th>Phone</th><th>Reason</th><th>Status</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+    }
+
+    async function loadPatients() {
+      const res = await fetch("/api/patients");
+      const patients = await res.json();
+      const content = document.getElementById("patients");
+      if (patients.length === 0) {
+        content.innerHTML = '<div class="empty">No patients yet.</div>';
+        return;
+      }
+      const rows = patients.map(p => `
+        <tr>
+          <td>${p.name ?? "(name not given yet)"}</td>
+          <td>${p.phone}</td>
+          <td>${new Date(p.firstContact).toLocaleDateString()}</td>
+          <td>${new Date(p.lastContact).toLocaleString()}</td>
+        </tr>
+      `).join("");
+      content.innerHTML = `
+        <table>
+          <thead><tr><th>Name</th><th>Phone</th><th>First contact</th><th>Last contact</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+    }
+
+    function loadAll() {
+      loadAppointments();
+      loadPatients();
+    }
+    loadAll();
+    setInterval(loadAll, 10000);
+  </script>
+</body>
+</html>

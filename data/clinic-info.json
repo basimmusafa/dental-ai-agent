@@ -1,0 +1,23 @@
+{
+  "name": "Dental AI Clinic",
+  "hours": "Monday to Friday, 9:00 AM to 5:00 PM. Closed Saturday and Sunday.",
+  "location": "Address not set yet — update this once you have a real clinic.",
+  "languagesSpoken": ["Turkish", "English", "German", "Arabic", "Russian"],
+  "services": [
+    "Check-ups and cleanings",
+    "Fillings",
+    "Root canal treatment",
+    "Teeth whitening",
+    "Dental implants",
+    "Veneers and smile design",
+    "Orthodontics (braces/aligners)",
+    "Emergency dental care"
+  ],
+  "paymentMethods": ["Cash", "Credit/debit card", "Bank transfer"],
+  "newPatients": "Yes, new patients are welcome. First-time patients should arrive 10 minutes early for a short intake form.",
+  "cancellationPolicy": "Please cancel or reschedule at least 4 hours before your appointment when possible.",
+  "childrenPolicy": "Yes, we see children — a parent or guardian must accompany patients under 16.",
+  "emergencyPolicy": "For severe pain, bleeding, or trauma outside clinic hours, go to the nearest hospital emergency room. During clinic hours, call the clinic directly for urgent cases.",
+  "parking": "Not set yet — update this once you have a real clinic location.",
+  "note_for_owner": "Edit this file anytime to update what Aya tells patients — no code changes needed. Keep it accurate; the AI treats everything here as fact."
+}
