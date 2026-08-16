@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { GoogleGenAI, Type, type Content, type Part } from "@google/genai";
 import { toLocalDateString } from "./calendar.js";
 import {
   getAvailableSlots,
@@ -13,7 +13,8 @@ import { notifyClinic } from "./whatsapp.js";
 import { getClinicInfoText } from "./clinicInfo.js";
 import { upsertPatient } from "./patients.js";
 
-const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const MODEL = "gemini-flash-latest";
 
 // Built fresh on every request (not a static constant) so "today's date" and
 // clinic info are always current, even if the server has been running for days.
@@ -56,104 +57,100 @@ Consent (KVKK, legally required, not optional):
 - book_appointment will fail with a "consent_required" error if this phone number hasn't consented yet. If that happens, explain briefly and naturally that you need their consent to contact them about the appointment (this is a Turkish legal requirement, KVKK), ask for a simple yes, then call record_consent, then retry the booking. Don't skip this or make it feel like a legal disclaimer — keep it warm and quick.`;
 }
 
-const tools: Anthropic.Tool[] = [
+const tools: any[] = [
   {
-    name: "check_availability",
-    description: "Get open appointment slots for a specific date (YYYY-MM-DD).",
-    input_schema: {
-      type: "object",
-      properties: {
-        date: { type: "string", description: "Date to check, format YYYY-MM-DD" },
+    functionDeclarations: [
+      {
+        name: "check_availability",
+        description: "Get open appointment slots for a specific date (YYYY-MM-DD).",
+        parameters: {
+          type: Type.OBJECT,
+          properties: { date: { type: Type.STRING, description: "Date to check, format YYYY-MM-DD" } },
+          required: ["date"],
+        },
       },
-      required: ["date"],
-    },
-  },
-  {
-    name: "find_next_available_slot",
-    description: "Find the soonest available appointment slot on or after a given date, scanning forward across multiple days. Use this when the patient doesn't specify an exact date.",
-    input_schema: {
-      type: "object",
-      properties: {
-        fromDate: { type: "string", description: "Date to start scanning from, format YYYY-MM-DD (usually today)" },
+      {
+        name: "find_next_available_slot",
+        description: "Find the soonest available appointment slot on or after a given date, scanning forward across multiple days. Use this when the patient doesn't specify an exact date.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: { fromDate: { type: Type.STRING, description: "Date to start scanning from, format YYYY-MM-DD (usually today)" } },
+          required: ["fromDate"],
+        },
       },
-      required: ["fromDate"],
-    },
-  },
-  {
-    name: "record_consent",
-    description: "Record that a patient has given explicit consent (KVKK) to be contacted about their appointment. Call this after the patient agrees, then retry book_appointment.",
-    input_schema: {
-      type: "object",
-      properties: {
-        phone: { type: "string" },
+      {
+        name: "record_consent",
+        description: "Record that a patient has given explicit consent (KVKK) to be contacted about their appointment. Call this after the patient agrees, then retry book_appointment.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: { phone: { type: Type.STRING } },
+          required: ["phone"],
+        },
       },
-      required: ["phone"],
-    },
-  },
-  {
-    name: "book_appointment",
-    description: "Book a new appointment for a patient at a specific open slot.",
-    input_schema: {
-      type: "object",
-      properties: {
-        patientName: { type: "string" },
-        phone: { type: "string" },
-        date: { type: "string", description: "YYYY-MM-DD" },
-        time: { type: "string", description: "HH:MM 24-hour format" },
-        reason: { type: "string" },
+      {
+        name: "book_appointment",
+        description: "Book a new appointment for a patient at a specific open slot.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            patientName: { type: Type.STRING },
+            phone: { type: Type.STRING },
+            date: { type: Type.STRING, description: "YYYY-MM-DD" },
+            time: { type: Type.STRING, description: "HH:MM 24-hour format" },
+            reason: { type: Type.STRING },
+          },
+          required: ["patientName", "phone", "date", "time", "reason"],
+        },
       },
-      required: ["patientName", "phone", "date", "time", "reason"],
-    },
-  },
-  {
-    name: "cancel_appointment",
-    description: "Cancel an existing booked appointment, identified by patient name (and optionally date).",
-    input_schema: {
-      type: "object",
-      properties: {
-        patientName: { type: "string" },
-        date: { type: "string", description: "YYYY-MM-DD, optional" },
+      {
+        name: "cancel_appointment",
+        description: "Cancel an existing booked appointment, identified by patient name (and optionally date).",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            patientName: { type: Type.STRING },
+            date: { type: Type.STRING, description: "YYYY-MM-DD, optional" },
+          },
+          required: ["patientName"],
+        },
       },
-      required: ["patientName"],
-    },
-  },
-  {
-    name: "reschedule_appointment",
-    description: "Move an existing booked appointment to a new date/time.",
-    input_schema: {
-      type: "object",
-      properties: {
-        patientName: { type: "string" },
-        oldDate: { type: "string", description: "YYYY-MM-DD, optional, helps disambiguate" },
-        newDate: { type: "string", description: "YYYY-MM-DD" },
-        newTime: { type: "string", description: "HH:MM 24-hour format" },
+      {
+        name: "reschedule_appointment",
+        description: "Move an existing booked appointment to a new date/time.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            patientName: { type: Type.STRING },
+            oldDate: { type: Type.STRING, description: "YYYY-MM-DD, optional, helps disambiguate" },
+            newDate: { type: Type.STRING, description: "YYYY-MM-DD" },
+            newTime: { type: Type.STRING, description: "HH:MM 24-hour format" },
+          },
+          required: ["patientName", "newDate", "newTime"],
+        },
       },
-      required: ["patientName", "newDate", "newTime"],
-    },
-  },
-  {
-    name: "find_appointments",
-    description: "Look up a patient's existing booked appointments by name.",
-    input_schema: {
-      type: "object",
-      properties: {
-        patientName: { type: "string" },
+      {
+        name: "find_appointments",
+        description: "Look up a patient's existing booked appointments by name.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: { patientName: { type: Type.STRING } },
+          required: ["patientName"],
+        },
       },
-      required: ["patientName"],
-    },
-  },
-  {
-    name: "escalate_to_human",
-    description: "Alert clinic staff immediately for emergencies, complaints, or anything outside scheduling. Use proactively, don't wait to be asked.",
-    input_schema: {
-      type: "object",
-      properties: {
-        patientName: { type: "string" },
-        contact: { type: "string", description: "Phone number or handle to reach the patient back on" },
-        reason: { type: "string", description: "Short summary of why this needs a human" },
+      {
+        name: "escalate_to_human",
+        description: "Alert clinic staff immediately for emergencies, complaints, or anything outside scheduling. Use proactively, don't wait to be asked.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            patientName: { type: Type.STRING },
+            contact: { type: Type.STRING, description: "Phone number or handle to reach the patient back on" },
+            reason: { type: Type.STRING, description: "Short summary of why this needs a human" },
+          },
+          required: ["reason"],
+        },
       },
-      required: ["reason"],
-    },
+    ],
   },
 ];
 
@@ -203,38 +200,41 @@ async function runTool(name: string, input: any): Promise<unknown> {
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 
 export async function runAgent(history: ChatMessage[]): Promise<string> {
-  const messages: Anthropic.MessageParam[] = history.map((m) => ({
-    role: m.role,
-    content: m.content,
+  const contents: Content[] = history.map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: [{ text: m.content }],
   }));
 
   for (let turn = 0; turn < 6; turn++) {
-    const response = await anthropic.messages.create({
-      model: "claude-sonnet-4-5",
-      max_tokens: 1024,
-      system: buildSystemPrompt(),
-      tools,
-      messages,
+    const response = await ai.models.generateContent({
+      model: MODEL,
+      contents,
+      config: {
+        systemInstruction: buildSystemPrompt(),
+        tools,
+      },
     });
 
-    const toolUses = response.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+    const parts: Part[] = response.candidates?.[0]?.content?.parts ?? [];
+    const functionCalls = parts.filter((p) => p.functionCall).map((p) => p.functionCall!);
 
-    if (toolUses.length === 0) {
-      const textBlock = response.content.find((b): b is Anthropic.TextBlock => b.type === "text");
-      return textBlock?.text ?? "Sorry, I couldn't come up with a response.";
+    if (functionCalls.length === 0) {
+      const text = parts.map((p) => p.text ?? "").join("");
+      return text || "Sorry, I couldn't come up with a response.";
     }
 
-    messages.push({ role: "assistant", content: response.content });
+    contents.push({ role: "model", parts });
 
-    const toolResults: Anthropic.ToolResultBlockParam[] = await Promise.all(
-      toolUses.map(async (tu) => ({
-        type: "tool_result" as const,
-        tool_use_id: tu.id,
-        content: JSON.stringify(await runTool(tu.name, tu.input)),
+    const responseParts: Part[] = await Promise.all(
+      functionCalls.map(async (fc) => ({
+        functionResponse: {
+          name: fc.name!,
+          response: { result: await runTool(fc.name!, fc.args) },
+        },
       }))
     );
 
-    messages.push({ role: "user", content: toolResults });
+    contents.push({ role: "user", parts: responseParts });
   }
 
   return "Sorry, something went wrong handling that request. Could you try again?";
